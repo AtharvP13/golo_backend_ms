@@ -1,0 +1,17 @@
+name: Deploy orders-service
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'services/orders-service/**'
+      - 'libs/**'
+      - '.github/workflows/deploy-orders-service.yml'
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/docker-build.yml
+    with:
+      service_name: golo-orders-service
+    secrets:
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}

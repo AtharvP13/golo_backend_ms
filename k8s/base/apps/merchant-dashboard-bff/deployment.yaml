@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: golo-merchant-dashboard-bff
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: golo-merchant-dashboard-bff
+  template:
+    metadata:
+      labels:
+        app: golo-merchant-dashboard-bff
+    spec:
+      containers:
+        - name: golo-merchant-dashboard-bff
+          image: ghcr.io/golo/golo-merchant-dashboard-bff:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3113
+          envFrom:
+            - configMapRef:
+                name: golo-config
+          env:
+            - name: PORT
+              value: "3113"
+            - name: SERVICE_NAME
+              value: "golo-merchant-dashboard-bff"
+            - name: MONGODB_URI
+              valueFrom:
+                secretKeyRef:
+                  name: golo-secrets
+                  key: MONGODB_URI_MERCHANT_DASHBOARD_BFF
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3113
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3113
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3

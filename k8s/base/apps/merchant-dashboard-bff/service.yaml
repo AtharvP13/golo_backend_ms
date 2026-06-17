@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: golo-merchant-dashboard-bff
+spec:
+  selector:
+    app: golo-merchant-dashboard-bff
+  ports:
+    - protocol: TCP
+      port: 3113
+      targetPort: 3113
+  type: ClusterIP

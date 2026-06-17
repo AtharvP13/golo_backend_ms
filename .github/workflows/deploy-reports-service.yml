@@ -1,0 +1,17 @@
+name: Deploy reports-service
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'services/reports-service/**'
+      - 'libs/**'
+      - '.github/workflows/deploy-reports-service.yml'
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/docker-build.yml
+    with:
+      service_name: golo-reports-service
+    secrets:
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,17 @@
+name: Deploy payments-service
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'services/payments-service/**'
+      - 'libs/**'
+      - '.github/workflows/deploy-payments-service.yml'
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/docker-build.yml
+    with:
+      service_name: golo-payments-service
+    secrets:
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: golo-merchant
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: golo-merchant
+  template:
+    metadata:
+      labels:
+        app: golo-merchant
+    spec:
+      containers:
+        - name: golo-merchant
+          image: ghcr.io/golo/golo-merchant:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3102
+          envFrom:
+            - configMapRef:
+                name: golo-config
+          env:
+            - name: PORT
+              value: "3102"
+            - name: SERVICE_NAME
+              value: "golo-merchant"
+            - name: MONGODB_URI
+              valueFrom:
+                secretKeyRef:
+                  name: golo-secrets
+                  key: MONGODB_URI_MERCHANT
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3102
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3102
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3

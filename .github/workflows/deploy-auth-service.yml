@@ -1,0 +1,17 @@
+name: Deploy auth-service
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'services/auth-service/**'
+      - 'libs/**'
+      - '.github/workflows/deploy-auth-service.yml'
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/docker-build.yml
+    with:
+      service_name: golo-auth-service
+    secrets:
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}

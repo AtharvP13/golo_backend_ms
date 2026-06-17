@@ -1,0 +1,17 @@
+name: Deploy reviews-service
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'services/reviews-service/**'
+      - 'libs/**'
+      - '.github/workflows/deploy-reviews-service.yml'
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/docker-build.yml
+    with:
+      service_name: golo-reviews-service
+    secrets:
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,17 @@
+name: Deploy communications-service
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'services/communications-service/**'
+      - 'libs/**'
+      - '.github/workflows/deploy-communications-service.yml'
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/docker-build.yml
+    with:
+      service_name: golo-communications-service
+    secrets:
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}

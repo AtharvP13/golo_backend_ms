@@ -1,0 +1,17 @@
+name: Deploy audit-logs-service
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'services/audit-logs-service/**'
+      - 'libs/**'
+      - '.github/workflows/deploy-audit-logs-service.yml'
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/docker-build.yml
+    with:
+      service_name: golo-audit-logs-service
+    secrets:
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}

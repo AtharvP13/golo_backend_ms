@@ -1,0 +1,17 @@
+name: Deploy users-service
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'services/users-service/**'
+      - 'libs/**'
+      - '.github/workflows/deploy-users-service.yml'
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/docker-build.yml
+    with:
+      service_name: golo-users-service
+    secrets:
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}

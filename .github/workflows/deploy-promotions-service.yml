@@ -1,0 +1,17 @@
+name: Deploy promotions-service
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'services/promotions-service/**'
+      - 'libs/**'
+      - '.github/workflows/deploy-promotions-service.yml'
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/docker-build.yml
+    with:
+      service_name: golo-promotions-service
+    secrets:
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}

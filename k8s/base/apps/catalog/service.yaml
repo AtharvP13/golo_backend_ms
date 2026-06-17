@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: golo-catalog
+spec:
+  selector:
+    app: golo-catalog
+  ports:
+    - protocol: TCP
+      port: 3104
+      targetPort: 3104
+  type: ClusterIP

@@ -1,0 +1,17 @@
+name: Deploy gateway
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'services/gateway/**'
+      - 'libs/**'
+      - '.github/workflows/deploy-gateway.yml'
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/docker-build.yml
+    with:
+      service_name: golo-gateway
+    secrets:
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}

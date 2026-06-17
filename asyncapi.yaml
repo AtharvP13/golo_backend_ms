@@ -1,0 +1,118 @@
+asyncapi: 2.6.0
+info:
+  title: Golo Event Contracts
+  version: 1.0.0
+  description: Platform event catalog for all microservices in the Golo architecture.
+servers:
+  development:
+    url: localhost:9092
+    protocol: kafka
+channels:
+  ad.created:
+    publish:
+      message:
+        $ref: '#/components/messages/AdCreated'
+  ad.updated:
+    publish:
+      message:
+        $ref: '#/components/messages/AdUpdated'
+  ad.deleted:
+    publish:
+      message:
+        $ref: '#/components/messages/AdDeleted'
+  ad.viewed:
+    publish:
+      message:
+        $ref: '#/components/messages/AdViewed'
+  user.registered:
+    publish:
+      message:
+        $ref: '#/components/messages/UserRegistered'
+  user.logged.in:
+    publish:
+      message:
+        $ref: '#/components/messages/UserLoggedIn'
+  payment.succeeded:
+    publish:
+      message:
+        $ref: '#/components/messages/PaymentSucceeded'
+  order.created:
+    publish:
+      message:
+        $ref: '#/components/messages/OrderCreated'
+  order.completed:
+    publish:
+      message:
+        $ref: '#/components/messages/OrderCompleted'
+
+components:
+  messages:
+    AdCreated:
+      name: ad.created
+      title: Ad Created Event
+      summary: Emitted when a merchant successfully publishes a new ad.
+      payload:
+        $ref: '#/components/schemas/EventEnvelope'
+    AdUpdated:
+      name: ad.updated
+      title: Ad Updated Event
+      payload:
+        $ref: '#/components/schemas/EventEnvelope'
+    AdDeleted:
+      name: ad.deleted
+      title: Ad Deleted Event
+      payload:
+        $ref: '#/components/schemas/EventEnvelope'
+    AdViewed:
+      name: ad.viewed
+      title: Ad Viewed Event
+      payload:
+        $ref: '#/components/schemas/EventEnvelope'
+    UserRegistered:
+      name: user.registered
+      title: User Registered Event
+      payload:
+        $ref: '#/components/schemas/EventEnvelope'
+    UserLoggedIn:
+      name: user.logged.in
+      title: User Logged In Event
+      payload:
+        $ref: '#/components/schemas/EventEnvelope'
+    PaymentSucceeded:
+      name: payment.succeeded
+      title: Payment Succeeded Event
+      payload:
+        $ref: '#/components/schemas/EventEnvelope'
+    OrderCreated:
+      name: order.created
+      title: Order Created Event
+      payload:
+        $ref: '#/components/schemas/EventEnvelope'
+    OrderCompleted:
+      name: order.completed
+      title: Order Completed Event
+      payload:
+        $ref: '#/components/schemas/EventEnvelope'
+  schemas:
+    EventEnvelope:
+      type: object
+      required:
+        - metadata
+        - payload
+      properties:
+        metadata:
+          type: object
+          properties:
+            correlationId:
+              type: string
+              format: uuid
+            timestamp:
+              type: string
+              format: date-time
+            source:
+              type: string
+            version:
+              type: string
+        payload:
+          type: object
+          description: Standard payload per topic interface

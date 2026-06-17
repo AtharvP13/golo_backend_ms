@@ -1,0 +1,398 @@
+version: '3.8'
+
+services:
+  traefik:
+    image: traefik:2.10
+    command: >
+      --providers.docker=true
+      --providers.docker.exposedbydefault=false
+      --entrypoints.web.address=:80
+      --entrypoints.websecure.address=:443
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    restart: unless-stopped
+    networks:
+      - backend
+
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.6.1
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+    restart: unless-stopped
+    networks:
+      - backend
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.1
+    depends_on:
+      - zookeeper
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+    ports:
+      - "9092:9092"
+    restart: unless-stopped
+    networks:
+      - backend
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    restart: unless-stopped
+    networks:
+      - backend
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    environment:
+      - COLLECTOR_OTLP_ENABLED=true
+    ports:
+      - "16686:16686"
+      - "4317:4317"
+      - "4318:4318"
+    restart: unless-stopped
+    networks:
+      - backend
+
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: golo-gateway:latest
+    env_file: .env
+    depends_on:
+      - kafka
+      - redis
+      - jaeger
+    environment:
+      - PORT=4000
+      - KAFKA_BROKERS=kafka:9092
+      - REDIS_HOST=redis
+      - MONGODB_URI=mongodb://localhost:27017/golo_backend
+      - SERVICE_NAME=gateway
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+    command: ["npm", "run", "gateway:start"]
+    ports:
+      - "4000:4000"
+    restart: unless-stopped
+    networks:
+      - backend
+  auth-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: golo-auth-service:latest
+    env_file: .env
+    depends_on:
+      - kafka
+      - redis
+      - jaeger
+    environment:
+      - PORT=3101
+      - KAFKA_BROKERS=kafka:9092
+      - REDIS_HOST=redis
+      - MONGODB_URI=mongodb://localhost:27017/golo_backend
+      - SERVICE_NAME=auth-service
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+    command: ["npm", "run", "auth:start"]
+    ports:
+      - "3101:3101"
+    restart: unless-stopped
+    networks:
+      - backend
+  users-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: golo-users-service:latest
+    env_file: .env
+    depends_on:
+      - kafka
+      - redis
+      - jaeger
+    environment:
+      - PORT=3103
+      - KAFKA_BROKERS=kafka:9092
+      - REDIS_HOST=redis
+      - MONGODB_URI=mongodb://localhost:27017/golo_backend
+      - SERVICE_NAME=users-service
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+    command: ["npm", "run", "users:start"]
+    ports:
+      - "3103:3103"
+    restart: unless-stopped
+    networks:
+      - backend
+  merchant-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: golo-merchant-service:latest
+    env_file: .env
+    depends_on:
+      - kafka
+      - redis
+      - jaeger
+    environment:
+      - PORT=3102
+      - KAFKA_BROKERS=kafka:9092
+      - REDIS_HOST=redis
+      - MONGODB_URI=mongodb://localhost:27017/golo_backend
+      - SERVICE_NAME=merchant-service
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+    command: ["npm", "run", "merchant:start"]
+    ports:
+      - "3102:3102"
+    restart: unless-stopped
+    networks:
+      - backend
+  catalog-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: golo-catalog-service:latest
+    env_file: .env
+    depends_on:
+      - kafka
+      - redis
+      - jaeger
+    environment:
+      - PORT=3104
+      - KAFKA_BROKERS=kafka:9092
+      - REDIS_HOST=redis
+      - MONGODB_URI=mongodb://localhost:27017/golo_backend
+      - SERVICE_NAME=catalog-service
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+    command: ["npm", "run", "catalog:start"]
+    ports:
+      - "3104:3104"
+    restart: unless-stopped
+    networks:
+      - backend
+  orders-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: golo-orders-service:latest
+    env_file: .env
+    depends_on:
+      - kafka
+      - redis
+      - jaeger
+    environment:
+      - PORT=3106
+      - KAFKA_BROKERS=kafka:9092
+      - REDIS_HOST=redis
+      - MONGODB_URI=mongodb://localhost:27017/golo_backend
+      - SERVICE_NAME=orders-service
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+    command: ["npm", "run", "orders:start"]
+    ports:
+      - "3106:3106"
+    restart: unless-stopped
+    networks:
+      - backend
+  payments-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: golo-payments-service:latest
+    env_file: .env
+    depends_on:
+      - kafka
+      - redis
+      - jaeger
+    environment:
+      - PORT=3105
+      - KAFKA_BROKERS=kafka:9092
+      - REDIS_HOST=redis
+      - MONGODB_URI=mongodb://localhost:27017/golo_backend
+      - SERVICE_NAME=payments-service
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+    command: ["npm", "run", "payments:start"]
+    ports:
+      - "3105:3105"
+    restart: unless-stopped
+    networks:
+      - backend
+  reviews-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: golo-reviews-service:latest
+    env_file: .env
+    depends_on:
+      - kafka
+      - redis
+      - jaeger
+    environment:
+      - PORT=3107
+      - KAFKA_BROKERS=kafka:9092
+      - REDIS_HOST=redis
+      - MONGODB_URI=mongodb://localhost:27017/golo_backend
+      - SERVICE_NAME=reviews-service
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+    command: ["npm", "run", "reviews:start"]
+    ports:
+      - "3107:3107"
+    restart: unless-stopped
+    networks:
+      - backend
+  promotions-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: golo-promotions-service:latest
+    env_file: .env
+    depends_on:
+      - kafka
+      - redis
+      - jaeger
+    environment:
+      - PORT=3108
+      - KAFKA_BROKERS=kafka:9092
+      - REDIS_HOST=redis
+      - MONGODB_URI=mongodb://localhost:27017/golo_backend
+      - SERVICE_NAME=promotions-service
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+    command: ["npm", "run", "promotions:start"]
+    ports:
+      - "3108:3108"
+    restart: unless-stopped
+    networks:
+      - backend
+  communications-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: golo-communications-service:latest
+    env_file: .env
+    depends_on:
+      - kafka
+      - redis
+      - jaeger
+    environment:
+      - PORT=3109
+      - KAFKA_BROKERS=kafka:9092
+      - REDIS_HOST=redis
+      - MONGODB_URI=mongodb://localhost:27017/golo_backend
+      - SERVICE_NAME=communications-service
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+    command: ["npm", "run", "communications:start"]
+    ports:
+      - "3109:3109"
+    restart: unless-stopped
+    networks:
+      - backend
+  audit-logs-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: golo-audit-logs-service:latest
+    env_file: .env
+    depends_on:
+      - kafka
+      - redis
+      - jaeger
+    environment:
+      - PORT=3110
+      - KAFKA_BROKERS=kafka:9092
+      - REDIS_HOST=redis
+      - MONGODB_URI=mongodb://localhost:27017/golo_backend
+      - SERVICE_NAME=audit-logs-service
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+    command: ["npm", "run", "audit-logs:start"]
+    ports:
+      - "3110:3110"
+    restart: unless-stopped
+    networks:
+      - backend
+  reports-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: golo-reports-service:latest
+    env_file: .env
+    depends_on:
+      - kafka
+      - redis
+      - jaeger
+    environment:
+      - PORT=3111
+      - KAFKA_BROKERS=kafka:9092
+      - REDIS_HOST=redis
+      - MONGODB_URI=mongodb://localhost:27017/golo_backend
+      - SERVICE_NAME=reports-service
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+    command: ["npm", "run", "reports:start"]
+    ports:
+      - "3111:3111"
+    restart: unless-stopped
+    networks:
+      - backend
+  ads-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: golo-ads-service:latest
+    env_file: .env
+    depends_on:
+      - kafka
+      - redis
+      - jaeger
+    environment:
+      - PORT=3112
+      - KAFKA_BROKERS=kafka:9092
+      - REDIS_HOST=redis
+      - MONGODB_URI=mongodb://localhost:27017/golo_backend
+      - SERVICE_NAME=ads-service
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+    command: ["npm", "run", "ads:start"]
+    ports:
+      - "3112:3112"
+    restart: unless-stopped
+    networks:
+      - backend
+  merchant-dashboard-bff:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: golo-merchant-dashboard-bff:latest
+    env_file: .env
+    depends_on:
+      - kafka
+      - redis
+      - jaeger
+    environment:
+      - PORT=3113
+      - KAFKA_BROKERS=kafka:9092
+      - REDIS_HOST=redis
+      - MONGODB_URI=mongodb://localhost:27017/golo_backend
+      - SERVICE_NAME=merchant-dashboard-bff
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318/v1/traces
+    command: ["npm", "run", "merchant-dashboard-bff:start"]
+    ports:
+      - "3113:3113"
+    restart: unless-stopped
+    networks:
+      - backend
+
+networks:
+  backend:
+    driver: bridge

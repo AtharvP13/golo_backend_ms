@@ -1,0 +1,17 @@
+name: Deploy merchant-service
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'services/merchant-service/**'
+      - 'libs/**'
+      - '.github/workflows/deploy-merchant-service.yml'
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/docker-build.yml
+    with:
+      service_name: golo-merchant-service
+    secrets:
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}

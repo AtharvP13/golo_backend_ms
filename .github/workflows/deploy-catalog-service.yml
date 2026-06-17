@@ -1,0 +1,17 @@
+name: Deploy catalog-service
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'services/catalog-service/**'
+      - 'libs/**'
+      - '.github/workflows/deploy-catalog-service.yml'
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/docker-build.yml
+    with:
+      service_name: golo-catalog-service
+    secrets:
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}

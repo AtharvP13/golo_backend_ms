@@ -1,0 +1,56 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: golo-audit-logs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: golo-audit-logs
+  template:
+    metadata:
+      labels:
+        app: golo-audit-logs
+    spec:
+      containers:
+        - name: golo-audit-logs
+          image: ghcr.io/golo/golo-audit-logs:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3110
+          envFrom:
+            - configMapRef:
+                name: golo-config
+          env:
+            - name: PORT
+              value: "3110"
+            - name: SERVICE_NAME
+              value: "golo-audit-logs"
+            - name: MONGODB_URI
+              valueFrom:
+                secretKeyRef:
+                  name: golo-secrets
+                  key: MONGODB_URI_AUDIT_LOGS
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "256Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 3110
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3110
+            initialDelaySeconds: 15
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3

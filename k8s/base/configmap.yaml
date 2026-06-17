@@ -1,0 +1,8 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: golo-config
+data:
+  KAFKA_BROKERS: "kafka.managed.example.com:9092"
+  REDIS_HOST: "redis.managed.example.com"
+  OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger-collector.observability.svc.cluster.local:4318/v1/traces"

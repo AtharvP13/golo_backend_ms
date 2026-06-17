@@ -1,0 +1,17 @@
+name: Deploy merchant-dashboard-bff
+
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'services/merchant-dashboard-bff/**'
+      - 'libs/**'
+      - '.github/workflows/deploy-merchant-dashboard-bff.yml'
+
+jobs:
+  deploy:
+    uses: ./.github/workflows/docker-build.yml
+    with:
+      service_name: golo-merchant-dashboard-bff
+    secrets:
+      GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
