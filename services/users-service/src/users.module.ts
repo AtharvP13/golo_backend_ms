@@ -4,6 +4,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { UsersController } from './users.controller';
+import { UsersKafkaController } from './users-kafka.controller';
 import { UsersService } from './users.service';
 import { User, UserSchema } from './schemas/user.schema';
 import { Notification, NotificationSchema } from './schemas/notification.schema';
@@ -61,7 +62,7 @@ import { InternalHttpModule } from './common/services/internal-http.module';
     AuditLogsModule,
     InternalHttpModule,
   ],
-  controllers: [UsersController],
+  controllers: [UsersController, UsersKafkaController],
   providers: [UsersService, JwtStrategy],
   exports: [UsersService, JwtStrategy, PassportModule],
 })

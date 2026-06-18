@@ -1,30 +1,30 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document } from 'mongoose';
+import { Document, Schema as MongooseSchema } from 'mongoose';
 
-export type AuditLogDocument = AuditLog & Document;
+export type EventLogDocument = EventLog & Document;
 
-@Schema({ timestamps: true })
-export class AuditLog {
-  @Prop({ required: true })
-  action: string;
+@Schema({ timestamps: { createdAt: 'recordedAt', updatedAt: false } })
+export class EventLog {
+  @Prop({ required: true, unique: true, index: true })
+  eventId: string;
 
-  @Prop({ required: true })
-  adminId: string;
+  @Prop({ required: true, index: true })
+  correlationId: string;
 
-  @Prop({ required: true })
-  adminEmail: string;
+  @Prop({ required: true, index: true })
+  source: string;
 
-  @Prop({ required: true })
-  targetId: string;
+  @Prop({ required: true, index: true })
+  eventType: string;
 
-  @Prop({ required: true, enum: ['Ad', 'User', 'Report'] })
-  targetType: string;
+  @Prop({ type: MongooseSchema.Types.Mixed })
+  payload: any;
 
-  @Prop({ type: Object })
-  details: any;
+  @Prop({ index: true })
+  emittedAt: Date;
 
   @Prop()
-  createdAt: Date;
+  recordedAt: Date;
 }
 
-export const AuditLogSchema = SchemaFactory.createForClass(AuditLog);
+export const EventLogSchema = SchemaFactory.createForClass(EventLog);

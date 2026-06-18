@@ -1,3 +1,4 @@
+import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { otelSDK } from '@libs/common/tracing/tracing';
 otelSDK.start();
 
@@ -30,6 +31,25 @@ async function bootstrap() {
   app.use(urlencoded({ extended: true, limit: '50mb' }));
 
   const port = Number(process.env.PORT || 3000);
+  
+  const kafkaEnabled = process.env.ENABLE_KAFKA === 'true';
+  if (kafkaEnabled) {
+    const groupId = (process.env.SERVICE_NAME || 'default') + '-' + (process.env.KAFKA_GROUP_ID || 'consumer-group');
+    app.connectMicroservice<MicroserviceOptions>({
+      transport: Transport.KAFKA,
+      options: {
+        client: {
+          brokers: (process.env.KAFKA_BROKERS || 'localhost:9092').split(','),
+        },
+        consumer: {
+          groupId: groupId,
+        },
+      },
+    });
+    await app.startAllMicroservices();
+    console.log(`Kafka microservice connected with groupId: ${groupId}`);
+  }
+
   await app.listen(port);
   
   logger.log(`Communications Service is running on: http://localhost:${port}`);

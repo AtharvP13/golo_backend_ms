@@ -1,7 +1,8 @@
+import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { otelSDK } from '@libs/common/tracing/tracing';
 otelSDK.start();
 
-import { Logger as PinoLogger } from 'nestjs-pino';
+import { Logger } from '@nestjs/common';
 import 'dotenv/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
@@ -10,7 +11,7 @@ import * as https from 'node:https';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bodyParser: false });
-  app.useLogger(app.get(PinoLogger));
+  app.useLogger(new Logger());
   const port = Number(process.env.PORT || 3000);
 
   const server = app.getHttpServer();
@@ -80,6 +81,25 @@ async function bootstrap() {
 
     req.pipe(proxyReq);
   });
+
+  
+  const kafkaEnabled = process.env.ENABLE_KAFKA === 'true';
+  if (kafkaEnabled) {
+    const groupId = (process.env.SERVICE_NAME || 'default') + '-' + (process.env.KAFKA_GROUP_ID || 'consumer-group');
+    app.connectMicroservice<MicroserviceOptions>({
+      transport: Transport.KAFKA,
+      options: {
+        client: {
+          brokers: (process.env.KAFKA_BROKERS || 'localhost:9092').split(','),
+        },
+        consumer: {
+          groupId: groupId,
+        },
+      },
+    });
+    await app.startAllMicroservices();
+    console.log(`Kafka microservice connected with groupId: ${groupId}`);
+  }
 
   await app.listen(port);
   console.log(`Gateway service is running on port ${port}`);

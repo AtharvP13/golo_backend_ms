@@ -42,6 +42,7 @@ export const KAFKA_TOPICS = {
 
   // User Events
   USER_REGISTERED: 'user.registered',
+  USER_REGISTERED_DLQ: 'user.registered.dlq',
   USER_LOGGED_IN: 'user.logged.in',
   USER_LOGGED_OUT: 'user.logged.out',
   USER_UPDATED: 'user.updated',
@@ -52,11 +53,15 @@ export const KAFKA_TOPICS = {
   USER_ADS_CREATED: 'user.ads.created',
 
   // Payment Events
+  PAYMENT_INITIATED: 'payment.initiated',
   PAYMENT_CREATED: 'payment.created',
   PAYMENT_SUCCEEDED: 'payment.succeeded',
+  PAYMENT_SUCCESS: 'payment.success',
   PAYMENT_FAILED: 'payment.failed',
   PAYMENT_REFUNDED: 'payment.refunded',
   PAYMENT_WEBHOOK_PROCESSED: 'payment.webhook.processed',
+  PAYMENT_SUCCESS_DLQ: 'payment.success.dlq',
+  PAYMENT_FAILED_DLQ: 'payment.failed.dlq',
 
   // Ad Reporting & Moderation
   AD_REPORT_SUBMITTED: 'ad.report.submitted',
@@ -121,6 +126,10 @@ export const KAFKA_TOPICS = {
   VOUCHER_SHARED: 'voucher.shared',
 
   // Orders Commands/Events
+  ORDER_CREATED: 'order.created',
+  ORDER_CANCELLED: 'order.cancelled',
+  ORDER_CREATED_DLQ: 'order.created.dlq',
+  ORDER_CONFIRMED: 'order.confirmed',
   ORDER_GET_MERCHANT: 'order.get.merchant',
   ORDER_GET_STATS: 'order.get.stats',
   ORDER_UPDATE_STATUS: 'order.update.status',
@@ -133,6 +142,7 @@ export const KAFKA_TOPICS = {
   REVIEW_STATUS_UPDATED: 'review.status.updated',
 
   // Merchant Commands/Events
+  MERCHANT_CREATED: 'merchant.created',
   MERCHANT_PROFILE_UPDATED: 'merchant.profile.updated',
   MERCHANT_LOCATION_UPDATED: 'merchant.location.updated',
 
@@ -140,4 +150,7 @@ export const KAFKA_TOPICS = {
   MERCHANT_DASHBOARD_SUMMARY: 'merchant.dashboard.summary',
   MERCHANT_DASHBOARD_SUMMARY_GENERATED: 'merchant.dashboard.summary.generated',
 
-};
+  // Notifications
+  NOTIFICATION_SEND: 'notification.send',
+  NOTIFICATION_SENT: 'notification.sent',
+} as const;

@@ -3,6 +3,9 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Order, OrderDocument, OrderStatus } from './schemas/order.schema';
 import { InternalHttpService } from '../common/services/internal-http.service';
+import { KAFKA_TOPICS } from '../../../users-service/src/common/constants/kafka-topics';
+import { randomUUID } from 'crypto';
+import { OutboxEvent, OutboxEventDocument } from '../outbox/schemas/outbox.schema';
 
 @Injectable()
 export class OrdersService {
@@ -10,50 +13,161 @@ export class OrdersService {
 
   constructor(
     @InjectModel(Order.name) private readonly orderModel: Model<OrderDocument>,
+    @InjectModel(OutboxEvent.name) private readonly outboxModel: Model<OutboxEventDocument>,
     private readonly httpService: InternalHttpService,
   ) {}
 
-  async createOrder(userId: string, merchantId: string, amount: number, itemsCount = 1, voucherId?: string) {
+  async createOrder(userId: string, merchantId: string, amount: number, itemsCount = 1, correlationId: string = randomUUID(), voucherId?: string) {
     const orderNumber = `ORD-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
 
-    const order = new this.orderModel({
-      userId: new Types.ObjectId(userId),
-      merchantId: new Types.ObjectId(merchantId),
-      orderNumber,
-      amount,
-      itemsCount,
-      status: OrderStatus.PENDING,
-      placedAt: new Date(),
-      voucherId,
-    });
-
-    await order.save();
-
-    // Create notification for the merchant
     try {
-      const merchant = await this.fetchUserProfile(merchantId);
-      const customer = await this.fetchUserProfile(userId);
-      
-      if (merchant && customer) {
-        // Kafka notification sent
-        this.logger.log(`Notification created for merchant ${merchantId} for order ${order.orderNumber}`);
-      }
-    } catch (notifError) {
-      // Log error but don't fail the order creation
-      this.logger.error(`Failed to create notification: ${notifError.message}`);
-    }
+      const order = new this.orderModel({
+        userId: new Types.ObjectId(userId),
+        merchantId: new Types.ObjectId(merchantId),
+        orderNumber,
+        amount,
+        itemsCount,
+        status: OrderStatus.PENDING,
+        placedAt: new Date(),
+        voucherId,
+      });
 
+      await order.save();
+
+      const event = {
+        metadata: {
+          correlationId,
+          eventId: randomUUID(),
+          source: 'orders-service',
+          version: 1,
+          emittedAt: new Date().toISOString(),
+          traceParent: '',
+        },
+        payload: {
+          orderId: String(order._id),
+          userId,
+          merchantId,
+          amount,
+          items: itemsCount,
+          currency: 'INR',
+          createdAt: order.placedAt.toISOString(),
+        }
+      };
+
+      await this.outboxModel.create([{
+        eventId: event.metadata.eventId,
+        topic: KAFKA_TOPICS.ORDER_CREATED,
+        payload: event,
+        status: 'PENDING',
+      }]);
+
+      this.logger.log(`[${correlationId}] Created order ${order._id} and outbox event`);
+
+      return {
+        success: true,
+        message: 'Order placed successfully',
+        data: {
+          _id: String(order._id),
+          orderNumber: order.orderNumber,
+          amount: order.amount,
+          itemsCount: order.itemsCount,
+          status: order.status,
+          placedAt: order.placedAt,
+          voucherId: order.voucherId,
+        },
+      };
+    } catch (error) {
+      this.logger.error(`[${correlationId}] Failed on createOrder: ${error.message}`);
+      throw error;
+    }
+  }
+
+  async processPaymentSuccess(orderId: string, correlationId?: string) {
+    const logPrefix = correlationId ? `[${correlationId}] ` : '';
+
+    try {
+      const order = await this.orderModel.findById(orderId).exec();
+
+      if (!order) {
+        this.logger.error(`${logPrefix}Order ${orderId} not found for payment success`);
+        return;
+      }
+
+      if (order.status !== OrderStatus.PENDING) {
+        this.logger.log(`${logPrefix}Order ${orderId} is already in ${order.status} state, ignoring payment success`);
+        return;
+      }
+
+      order.status = OrderStatus.CONFIRMED;
+      await order.save();
+
+      const event = {
+        metadata: {
+          correlationId: correlationId || randomUUID(),
+          eventId: randomUUID(),
+          source: 'orders-service',
+          version: 1,
+          emittedAt: new Date().toISOString(),
+          traceParent: '',
+        },
+        payload: {
+          orderId: order._id,
+          userId: order.userId,
+          merchantId: order.merchantId,
+        }
+      };
+
+      await this.outboxModel.create([{
+        eventId: event.metadata.eventId,
+        topic: KAFKA_TOPICS.ORDER_CONFIRMED,
+        payload: event,
+        status: 'PENDING',
+      }]);
+
+      this.logger.log(`${logPrefix}Order ${orderId} marked as CONFIRMED. Outbox written.`);
+    } catch (error) {
+      this.logger.error(`${logPrefix}Failed to process payment success: ${error.message}`);
+      throw error;
+    }
+  }
+
+  async processPaymentFailed(orderId: string, correlationId?: string) {
+    const logPrefix = correlationId ? `[${correlationId}] ` : '';
+
+    try {
+      const order = await this.orderModel.findById(orderId).exec();
+
+      if (!order) {
+        this.logger.error(`${logPrefix}Order ${orderId} not found for payment failed`);
+        return;
+      }
+
+      if (order.status !== OrderStatus.PENDING) {
+        this.logger.log(`${logPrefix}Order ${orderId} is already in ${order.status} state, ignoring payment failed`);
+        return;
+      }
+
+      order.status = OrderStatus.FAILED;
+      await order.save();
+
+      this.logger.log(`${logPrefix}Order ${orderId} marked as FAILED`);
+    } catch (error) {
+      this.logger.error(`${logPrefix}Failed to process payment failed: ${error.message}`);
+      throw error;
+    }
+  }
+
+  async getOrderById(orderId: string) {
+    const order = await this.orderModel.findById(orderId).lean().exec();
+    if (!order) return { success: false, data: null };
     return {
       success: true,
-      message: 'Order placed successfully',
       data: {
-        _id: String(order._id),
-        orderNumber: order.orderNumber,
-        amount: order.amount,
-        itemsCount: order.itemsCount,
-        status: order.status,
-        placedAt: order.placedAt,
-        voucherId: order.voucherId,
+        _id: String((order as any)._id),
+        status: (order as any).status,
+        orderNumber: (order as any).orderNumber,
+        amount: (order as any).amount,
+        placedAt: (order as any).placedAt,
       },
     };
   }
@@ -145,22 +259,6 @@ export class OrdersService {
     }
 
     await order.save();
-
-    // Create notification for the customer
-    try {
-      const merchant = await this.fetchUserProfile(merchantId);
-      const customerId = String(order.userId);
-      const merchantName = merchant?.name || 'Merchant';
-
-      if (status === OrderStatus.ACCEPTED) {
-        // Kafka notification sent
-      } else if (status === OrderStatus.REJECTED) {
-        // Kafka notification sent
-      }
-    } catch (notifError) {
-      this.logger.error(`Failed to create status update notification: ${notifError.message}`);
-    }
-
     return {
       success: true,
       message: 'Order status updated',
@@ -203,5 +301,3 @@ export class OrdersService {
     }
   }
 }
-
-

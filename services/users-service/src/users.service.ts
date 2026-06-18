@@ -197,6 +197,38 @@ export class UsersService implements OnModuleInit {
     }
   }
 
+  // ==================== KAFKA CONSUMER METHODS ====================
+  async createUserProfile(payload: { userId: string; email: string; role: string; accountType?: string }, corrId?: string) {
+    const logPrefix = corrId ? `[${corrId}] ` : '';
+    
+    // Check if profile exists by authUserId or email (fallback for older records)
+    const existing = await this.userModel.findOne({
+      $or: [{ authUserId: payload.userId }, { email: payload.email.toLowerCase() }]
+    }).exec();
+    
+    if (existing) {
+      // If we matched by email but authUserId is missing, update it
+      if (!existing.authUserId) {
+        existing.authUserId = payload.userId;
+        await existing.save();
+      }
+      this.logger.log(`${logPrefix}Profile already exists for user ${payload.userId}, skipping.`);
+      return;
+    }
+    
+    const user = new this.userModel({
+      authUserId: payload.userId,
+      email: payload.email.toLowerCase(),
+      role: payload.role || UserRole.USER,
+      accountType: payload.accountType || 'user',
+      name: null,
+      refreshTokens: [],
+    });
+    
+    await user.save();
+    this.logger.log(`${logPrefix}Created profile for ${payload.userId}`);
+  }
+
   // ==================== PUBLIC METHODS ====================
   async getUserReportStats() {
     // Example stats: total, pending, under investigation, resolved reports

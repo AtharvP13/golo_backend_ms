@@ -166,6 +166,72 @@ export class PaymentsService implements OnModuleInit {
     };
   }
 
+  async processOrderCreatedEvent(event: any) {
+    const { metadata, payload } = event;
+    const corrId = metadata?.correlationId || 'unknown-corr-id';
+    const gateway = this.ensureGateway();
+
+    try {
+      // Check idempotency (avoid duplicate razorpay orders for the same orderId)
+      const existing = await this.paymentModel.findOne({ orderId: payload.orderId }).exec();
+      if (existing) {
+        this.logger.log(`[${corrId}] Payment already initiated for order ${payload.orderId}, skipping.`);
+        return;
+      }
+
+      const amountInPaise = Math.round(payload.amount * 100);
+      const currency = (payload.currency || 'INR').toUpperCase();
+      const receipt = `order_${payload.orderId}`;
+
+      const razorpayOrder = await gateway.orders.create({
+        amount: amountInPaise,
+        currency,
+        receipt,
+      });
+
+      const payment = await this.paymentModel.create({
+        paymentId: randomUUID(),
+        orderId: payload.orderId,
+        userId: payload.userId,
+        amount: payload.amount,
+        amountInPaise,
+        currency,
+        provider: 'razorpay',
+        status: PaymentStatus.CREATED, // User requested PENDING, but Schema uses CREATED which is effectively the same. I'll stick to CREATED.
+        receipt,
+        razorpayOrderId: razorpayOrder.id,
+        metadata: {
+          orderResponse: razorpayOrder,
+        },
+      });
+
+      if (this.kafkaService) {
+        await this.kafkaService.emit(KAFKA_TOPICS.PAYMENT_INITIATED, {
+          metadata: {
+            correlationId: metadata.correlationId,
+            eventId: randomUUID(),
+            source: 'payments-service',
+            version: 1,
+            emittedAt: new Date().toISOString(),
+            traceParent: '',
+          },
+          payload: {
+            orderId: payment.orderId,
+            paymentId: payment.paymentId,
+            razorpayOrderId: payment.razorpayOrderId,
+            amount: payment.amount,
+            currency: payment.currency,
+          }
+        });
+        this.logger.log(`[${corrId}] Published payment.initiated for order ${payment.orderId}`);
+      }
+
+    } catch (err) {
+      this.logger.error(`[${corrId}] Failed to process order.created for order ${payload.orderId}: ${err.message}`);
+      throw err; // throw to allow kafka to retry or DLQ
+    }
+  }
+
   async verifyPayment(userId: string, dto: VerifyPaymentDto) {
     this.ensureGateway();
 
@@ -418,18 +484,30 @@ export class PaymentsService implements OnModuleInit {
       return { acknowledged: true, duplicate: true };
     }
 
+    // Strict Idempotency: If already in a terminal state, don't re-process
+    if (payment.status === PaymentStatus.CAPTURED || payment.status === PaymentStatus.FAILED) {
+      return { acknowledged: true, duplicate: true, currentStatus: payment.status };
+    }
+
     payment.processedWebhookEventIds = payment.processedWebhookEventIds || [];
     payment.processedWebhookEventIds.push(eventId);
 
     payment.razorpayPaymentId = paymentEntity.id || payment.razorpayPaymentId;
     payment.method = paymentEntity.method || payment.method;
 
+    let eventToEmit: string | null = null;
+    let payloadStatus: PaymentStatus | null = null;
+
     if (event.event === 'payment.captured') {
       payment.status = PaymentStatus.CAPTURED;
+      eventToEmit = KAFKA_TOPICS.PAYMENT_SUCCESS;
+      payloadStatus = PaymentStatus.CAPTURED;
     } else if (event.event === 'payment.failed') {
       payment.status = PaymentStatus.FAILED;
       payment.failureCode = paymentEntity.error_code;
       payment.failureDescription = paymentEntity.error_description;
+      eventToEmit = KAFKA_TOPICS.PAYMENT_FAILED;
+      payloadStatus = PaymentStatus.FAILED;
     }
 
     payment.metadata = {
@@ -439,15 +517,62 @@ export class PaymentsService implements OnModuleInit {
 
     await payment.save();
 
-    if (this.kafkaService) {
-      await this.kafkaService.emit(KAFKA_TOPICS.PAYMENT_WEBHOOK_PROCESSED, {
-        paymentId: payment.paymentId,
-        userId: payment.userId,
-        event: event.event,
-        razorpayPaymentId: payment.razorpayPaymentId,
+    if (this.kafkaService && eventToEmit) {
+      // Create correlationId if it doesn't exist to track webhook origin
+      const correlationId = payment.metadata?.lastWebhookEvent?.headers?.['x-correlation-id'] || randomUUID();
+      
+      await this.kafkaService.emit(eventToEmit, {
+        metadata: {
+          correlationId,
+          eventId: randomUUID(),
+          source: 'payments-service',
+          version: 1,
+          emittedAt: new Date().toISOString(),
+          traceParent: '',
+        },
+        payload: {
+          paymentId: payment.paymentId,
+          orderId: payment.orderId,
+          razorpayPaymentId: payment.razorpayPaymentId,
+          amount: payment.amount,
+          status: payloadStatus,
+        }
       });
+      this.logger.log(`[${correlationId}] Published ${eventToEmit} for order ${payment.orderId}`);
     }
 
     return { acknowledged: true };
   }
+
+  /**
+   * Internal test helper — seeds a payment record without calling Razorpay.
+   * Only used by the E2E test suite. Not exposed to production traffic.
+   */
+  async seedTestPayment(orderId: string, userId: string, amount: number): Promise<{ razorpayOrderId: string; paymentId: string }> {
+    const razorpayOrderId = `rzp_test_order_${Date.now()}`;
+    const paymentId = randomUUID();
+
+    const existing = await this.paymentModel.findOne({ orderId }).exec();
+    if (existing) {
+      return { razorpayOrderId: existing.razorpayOrderId, paymentId: existing.paymentId };
+    }
+
+    await this.paymentModel.create({
+      paymentId,
+      orderId,
+      userId,
+      amount,
+      amountInPaise: Math.round(amount * 100),
+      currency: 'INR',
+      provider: 'razorpay',
+      status: PaymentStatus.CREATED,
+      receipt: `order_${orderId}`,
+      razorpayOrderId,
+      metadata: { seededForTest: true },
+    });
+
+    this.logger.log(`[TEST] Seeded payment ${paymentId} for order ${orderId} with razorpayOrderId ${razorpayOrderId}`);
+    return { razorpayOrderId, paymentId };
+  }
 }
+

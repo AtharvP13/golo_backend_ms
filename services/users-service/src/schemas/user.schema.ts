@@ -8,6 +8,9 @@ export type UserDocument = User & Document;
 
 @Schema({ timestamps: true })
 export class User {
+  @Prop({ required: false, unique: true, sparse: true })
+  authUserId?: string;
+
   @Prop({ required: false, default: null })
   name?: string | null;
 

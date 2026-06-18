@@ -1,5 +1,12 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post, Req, UseInterceptors } from '@nestjs/common';
+import { Request } from 'express';
 import { AuthService } from './auth.service';
+import { CorrelationIdInterceptor } from './common/interceptors/correlation-id.interceptor';
+
+// Extend Express Request to include correlationId
+interface AuthenticatedRequest extends Request {
+  correlationId: string;
+}
 
 class RegisterDto {
   email!: string;
@@ -20,6 +27,7 @@ class LogoutDto {
 }
 
 @Controller()
+@UseInterceptors(CorrelationIdInterceptor)
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
@@ -29,8 +37,8 @@ export class AuthController {
   }
 
   @Post('register')
-  async register(@Body() dto: RegisterDto) {
-    return this.authService.register(dto);
+  async register(@Body() dto: RegisterDto, @Req() req: AuthenticatedRequest) {
+    return this.authService.register(dto, req.correlationId);
   }
 
   @Post('login')

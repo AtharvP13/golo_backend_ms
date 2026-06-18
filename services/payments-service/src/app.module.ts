@@ -1,3 +1,4 @@
+import { JwtStrategy } from './common/strategies/jwt.strategy';
 import { HealthController } from './health.controller';
 import { LoggerModule } from 'nestjs-pino';
 import { Module } from '@nestjs/common';
@@ -59,6 +60,7 @@ import { PaymentsModule } from './payments/payments.module';
     }),
     PaymentsModule,
   ],
-  providers: [],
+  providers: [JwtStrategy],
 })
 export class AppModule {}
+

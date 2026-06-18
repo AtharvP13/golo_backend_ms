@@ -3,6 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { KafkaModule } from '../kafka/kafka.module';
 import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
+import { PaymentsKafkaController } from './payments-kafka.controller';
 import { Payment, PaymentSchema } from './schemas/payment.schema';
 
 @Module({
@@ -10,7 +11,7 @@ import { Payment, PaymentSchema } from './schemas/payment.schema';
     MongooseModule.forFeature([{ name: Payment.name, schema: PaymentSchema }]),
     KafkaModule,
   ],
-  controllers: [PaymentsController],
+  controllers: [PaymentsController, PaymentsKafkaController],
   providers: [PaymentsService],
   exports: [PaymentsService],
 })

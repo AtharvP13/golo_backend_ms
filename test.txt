@@ -1,0 +1,11 @@
+gateway/
+└─ src/
+   ├─ interceptors/
+   │  └─ request-logging.interceptor.ts
+   ├─ middleware/
+   │  └─ request-context.middleware.ts
+   ├─ app.module.ts
+   ├─ gateway.controller.ts
+   ├─ health.controller.ts
+   ├─ main.ts
+   └─ routes.config.ts

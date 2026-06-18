@@ -1,4 +1,5 @@
 import { HealthController } from './health.controller';
+import { JwtStrategy } from './common/strategies/jwt.strategy';
 import { LoggerModule } from 'nestjs-pino';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -7,6 +8,8 @@ import { PassportModule } from '@nestjs/passport';
 import { MongooseModule } from '@nestjs/mongoose';
 import { OrdersModule } from './orders/orders.module';
 import { InternalHttpModule } from './common/services/internal-http.module';
+import { OutboxModule } from './outbox/outbox.module';
+import { ScheduleModule } from '@nestjs/schedule';
 
 @Module({
   controllers: [HealthController],
@@ -60,7 +63,9 @@ import { InternalHttpModule } from './common/services/internal-http.module';
     }),
     InternalHttpModule,
     OrdersModule,
+    OutboxModule,
+    ScheduleModule.forRoot(),
   ],
-  providers: [],
+  providers: [JwtStrategy],
 })
 export class AppModule {}

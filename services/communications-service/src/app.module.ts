@@ -8,6 +8,7 @@ import { RedisModule } from './common/services/redis.module';
 import { ChatsModule } from './chats/chats.module';
 import { CallsModule } from './calls/calls.module';
 import { InternalHttpModule } from './common/services/internal-http.module';
+import { NotificationsModule } from './notifications/notifications.module';
 
 @Module({
   controllers: [HealthController],
@@ -42,6 +43,7 @@ import { InternalHttpModule } from './common/services/internal-http.module';
     InternalHttpModule,
     ChatsModule,
     CallsModule,
+    NotificationsModule,
   ],
 })
 export class AppModule {}

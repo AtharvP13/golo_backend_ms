@@ -1,16 +1,19 @@
-import { Injectable, ConflictException, UnauthorizedException } from '@nestjs/common';
+import { Injectable, ConflictException, UnauthorizedException, Logger } from '@nestjs/common';
+import { randomUUID } from 'crypto';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { InjectModel } from '@nestjs/mongoose';
 import * as bcrypt from 'bcrypt';
 import { Model } from 'mongoose';
 import { JwtPayload } from '@libs/auth/jwt-payload';
-import { UserCreatedEventV1 } from '@libs/events/v1/user-created.event';
 import { UserRole } from '@libs/auth/role-mapping';
 import { KafkaService } from './kafka.service';
+import { KAFKA_TOPICS } from '../../users-service/src/common/constants/kafka-topics';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     @InjectModel('AuthPilotUser') private readonly userModel: Model<any>,
     private readonly jwtService: JwtService,
@@ -18,7 +21,7 @@ export class AuthService {
     private readonly kafkaService: KafkaService,
   ) {}
 
-  async register(dto: { email: string; password: string }) {
+  async register(dto: { email: string; password: string }, correlationId: string = randomUUID()) {
     const existing = await this.userModel.findOne({ email: dto.email.toLowerCase() }).exec();
     if (existing) {
       throw new ConflictException('User already exists');
@@ -34,15 +37,25 @@ export class AuthService {
       refreshTokens: [],
     });
 
-    const event: UserCreatedEventV1 = {
-      eventVersion: 1,
-      userId: user._id.toString(),
-      email: user.email,
-      role: user.role,
-      createdAt: new Date().toISOString(),
+    const event = {
+      metadata: {
+        correlationId,
+        eventId: randomUUID(),
+        source: 'auth-service',
+        version: 1,
+        emittedAt: new Date().toISOString(),
+        traceParent: '',
+      },
+      payload: {
+        userId: user._id.toString(),
+        email: user.email,
+        role: user.role,
+        createdAt: new Date().toISOString(),
+      }
     };
 
-    await this.kafkaService.emit('user.created.v1', event).catch(() => undefined);
+    await this.kafkaService.emit(KAFKA_TOPICS.USER_REGISTERED, event).catch(() => undefined);
+    this.logger.log(`[${correlationId}] Published user.registered for ${user._id}`);
 
     return {
       message: 'User registered successfully',
@@ -71,8 +84,10 @@ export class AuthService {
       expiresIn: this.configService.get('JWT_REFRESH_EXPIRATION') || '7d',
     });
 
-    user.refreshTokens = [...new Set([...(user.refreshTokens || []), refreshToken])];
-    await user.save();
+    await this.userModel.findOneAndUpdate(
+      { _id: user._id },
+      { $addToSet: { refreshTokens: refreshToken } },
+    ).exec();
 
     return {
       accessToken,

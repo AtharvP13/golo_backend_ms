@@ -1,5 +1,5 @@
 import { Controller, Logger, Optional } from '@nestjs/common';
-import { Ctx, KafkaContext, MessagePattern, Payload } from '@nestjs/microservices';
+import { Ctx, KafkaContext, MessagePattern, EventPattern, Payload } from '@nestjs/microservices';
 import { KAFKA_TOPICS } from '../common/constants/kafka-topics';
 import { KafkaService } from '../kafka/kafka.service';
 import { OrderStatus } from './schemas/order.schema';
@@ -134,6 +134,32 @@ export class OrdersKafkaController {
     } catch (error) {
       this.logger.error(`Failed handling voucher.claimed.v1: ${error.message}`);
       return this.failure(error, correlationId);
+    }
+  }
+
+  @EventPattern(KAFKA_TOPICS.PAYMENT_SUCCESS)
+  async handlePaymentSuccess(@Payload() event: any) {
+    const { metadata, payload } = event;
+    const corrId = metadata?.correlationId || 'unknown-corr-id';
+    
+    try {
+      this.logger.log(`[${corrId}] Consumed payment.success for order ${payload.orderId}`);
+      await this.ordersService.processPaymentSuccess(payload.orderId, corrId);
+    } catch (err) {
+      this.logger.error(`[${corrId}] Failed to process payment.success for order ${payload.orderId}: ${err.message}`);
+    }
+  }
+
+  @EventPattern(KAFKA_TOPICS.PAYMENT_FAILED)
+  async handlePaymentFailed(@Payload() event: any) {
+    const { metadata, payload } = event;
+    const corrId = metadata?.correlationId || 'unknown-corr-id';
+    
+    try {
+      this.logger.log(`[${corrId}] Consumed payment.failed for order ${payload.orderId}`);
+      await this.ordersService.processPaymentFailed(payload.orderId, corrId);
+    } catch (err) {
+      this.logger.error(`[${corrId}] Failed to process payment.failed for order ${payload.orderId}: ${err.message}`);
     }
   }
 }

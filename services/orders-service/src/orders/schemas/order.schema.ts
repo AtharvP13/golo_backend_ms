@@ -8,6 +8,8 @@ export enum OrderStatus {
   ACCEPTED = 'accepted',
   REJECTED = 'rejected',
   COMPLETED = 'completed',
+  CONFIRMED = 'confirmed',
+  FAILED = 'failed',
 }
 
 @Schema({ timestamps: true, collection: 'orders' })

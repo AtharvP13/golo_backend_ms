@@ -14,27 +14,33 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
   }
 
   private initializeKafkaClient() {
-    const kafkaConfig = this.configService.get('config.kafka');
-    if (!kafkaConfig?.enabled) {
+    const enabled = this.configService.get<string>('ENABLE_KAFKA') === 'true';
+    if (!enabled) {
       this.logger.log('Kafka is disabled via ENABLE_KAFKA=false');
       this.kafkaClient = null;
       return;
     }
-    if (!kafkaConfig.brokers || kafkaConfig.brokers.length === 0) {
+    
+    const brokersString = this.configService.get<string>('KAFKA_BROKERS') || 'localhost:9092';
+    const brokers = brokersString.split(',').map(b => b.trim());
+    const clientId = this.configService.get<string>('KAFKA_CLIENT_ID') || 'golo-backend';
+    const groupId = (process.env.SERVICE_NAME || 'default') + '-' + (this.configService.get<string>('KAFKA_GROUP_ID') || 'consumer-group');
+
+    if (!brokers || brokers.length === 0) {
       this.logger.error('Kafka is enabled but no brokers configured');
       this.kafkaClient = null;
       return;
     }
     const options: any = {
       client: {
-        clientId: kafkaConfig.clientId,
-        brokers: kafkaConfig.brokers,
+        clientId: clientId,
+        brokers: brokers,
         retry: { initialRetryTime: 300, retries: 8, maxRetryTime: 30000 },
         connectionTimeout: 5000,
         authenticationTimeout: 5000,
       },
       consumer: {
-        groupId: kafkaConfig.groupId,
+        groupId: groupId,
         allowAutoTopicCreation: true,
         sessionTimeout: 30000,
         rebalanceTimeout: 60000,
@@ -45,11 +51,13 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
       },
     };
 
-    if (kafkaConfig.sasl?.username && kafkaConfig.sasl?.password) {
+    const saslUser = this.configService.get<string>('KAFKA_SASL_USERNAME');
+    const saslPass = this.configService.get<string>('KAFKA_SASL_PASSWORD');
+    if (saslUser && saslPass) {
       options.client.sasl = {
-        mechanism: kafkaConfig.sasl.mechanism || 'plain',
-        username: kafkaConfig.sasl.username,
-        password: kafkaConfig.sasl.password,
+        mechanism: 'plain',
+        username: saslUser,
+        password: saslPass,
       };
       options.client.ssl = false;
     }
@@ -79,17 +87,26 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
   async emit<T extends string>(topic: T, payload: any, correlationId?: string): Promise<void> {
     if (!this.kafkaClient) return;
     try {
-      const metadata = {
-        correlationId: correlationId || this.generateCorrelationId(),
-        timestamp: new Date().toISOString(),
-        source: this.configService.get('config.service.name') || 'unknown',
-        version: "1"
-      };
+      let envelope: any;
+      if (payload && payload.metadata && payload.payload) {
+        envelope = payload;
+        if (!envelope.metadata.correlationId) {
+          envelope.metadata.correlationId = correlationId || this.generateCorrelationId();
+        }
+      } else {
+        const metadata = {
+          correlationId: correlationId || this.generateCorrelationId(),
+          timestamp: new Date().toISOString(),
+          source: process.env.SERVICE_NAME || 'unknown',
+          version: "1"
+        };
+        envelope = { metadata, payload };
+      }
+      const headers = { ...envelope.metadata };
+      
+      await this.kafkaClient.emit(topic, envelope).toPromise();
 
-      const envelope: EventEnvelope<any> = { metadata, payload };
-      const headers = { ...metadata };
 
-      await this.kafkaClient.emit(topic, { value: envelope, headers }).toPromise();
     } catch (error: any) {
       this.logger.error(`Failed to emit to topic ${topic}: ${error.message}`);
     }
@@ -98,17 +115,26 @@ export class KafkaService implements OnModuleInit, OnModuleDestroy {
   async send<T extends string>(topic: T, payload: any, correlationId?: string): Promise<any> {
     if (!this.kafkaClient) return null;
     try {
-      const metadata = {
-        correlationId: correlationId || this.generateCorrelationId(),
-        timestamp: new Date().toISOString(),
-        source: this.configService.get('config.service.name') || 'unknown',
-        version: "1"
-      };
+      let envelope: any;
+      if (payload && payload.metadata && payload.payload) {
+        envelope = payload;
+        if (!envelope.metadata.correlationId) {
+          envelope.metadata.correlationId = correlationId || this.generateCorrelationId();
+        }
+      } else {
+        const metadata = {
+          correlationId: correlationId || this.generateCorrelationId(),
+          timestamp: new Date().toISOString(),
+          source: process.env.SERVICE_NAME || 'unknown',
+          version: "1"
+        };
+        envelope = { metadata, payload };
+      }
+      const headers = { ...envelope.metadata };
+      
+      return await this.kafkaClient.send(topic, envelope).toPromise();
 
-      const envelope: EventEnvelope<any> = { metadata, payload };
-      const headers = { ...metadata };
 
-      return await this.kafkaClient.send(topic, { value: envelope, headers }).toPromise();
     } catch (error: any) {
       this.logger.error(`Failed to send to topic ${topic}: ${error.message}`);
       throw error;

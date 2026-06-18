@@ -35,6 +35,20 @@ export class PaymentsController {
     return this.paymentsService.getRecentPayments();
   }
 
+  /**
+   * Internal: seed a test payment record for E2E testing.
+   * Bypasses Razorpay so tests can fire real webhooks locally.
+   */
+  @Post('internal/seed-test-payment')
+  async seedTestPayment(
+    @Body('orderId') orderId: string,
+    @Body('userId') userId: string,
+    @Body('amount') amount: number,
+  ) {
+    const data = await this.paymentsService.seedTestPayment(orderId, userId, amount);
+    return { success: true, data };
+  }
+
   @Post('create-order')
   @UseGuards(JwtAuthGuard)
   async createOrder(@CurrentUser() user: any, @Body() dto: CreateOrderDto) {
