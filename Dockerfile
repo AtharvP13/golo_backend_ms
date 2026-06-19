@@ -39,13 +39,17 @@ RUN npm ci --omit=dev --legacy-peer-deps && npm cache clean --force
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/scripts ./scripts
 
+# Copy start script for Hugging Face
+COPY start-hf.sh ./start-hf.sh
+RUN chmod +x start-hf.sh
+
 # Adjust ownership and switch to unprivileged user
 RUN chown -R app:app /app
 USER app
 
-EXPOSE 3002
+EXPOSE 7860
 
 # Simple healthcheck (uses curl installed above)
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD curl -f http://localhost:3002/ || exit 1
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 CMD curl -f http://localhost:7860/ || exit 1
 
-CMD ["node", "dist/main.js"]
+CMD ["./start-hf.sh"]
