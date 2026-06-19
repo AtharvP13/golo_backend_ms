@@ -12,6 +12,15 @@ export class GatewayController {
   private readonly logger = new Logger(GatewayController.name);
   private readonly targetBaseUrl = process.env.MONOLITH_TARGET_URL || 'http://127.0.0.1:3000';
 
+  @Get('/')
+  root() {
+    return {
+      message: 'GOLO Backend API Gateway',
+      docs: '/api/docs',
+      status: 'online'
+    };
+  }
+
   @Get('health')
   async health(@Req() req: Request) {
     const requestId = this.getRequestId(req);
@@ -53,28 +62,23 @@ export class GatewayController {
     const matchingRoute = gatewayRoutes.find(r => path.startsWith(r.prefix));
 
     if (matchingRoute) {
-      // Special logic for Auth Pilot rollout override
       if (matchingRoute.prefix === '/api/auth') {
-        const authSource = process.env.AUTH_SOURCE || 'monolith';
-        if (authSource === 'service') {
-          targetBaseUrl = matchingRoute.target;
-          forwardedPath = rawUrl;
-          isExtractedServiceTarget = true;
-        } else {
-          targetBaseUrl = this.targetBaseUrl;
-          forwardedPath = rawUrl.replace(/^\/api\/auth/, '/users');
-          isExtractedServiceTarget = false;
-        }
+        targetBaseUrl = matchingRoute.target;
+        forwardedPath = rawUrl;
+        isExtractedServiceTarget = true;
       } else {
         targetBaseUrl = matchingRoute.target;
         forwardedPath = rawUrl;
         isExtractedServiceTarget = matchingRoute.extracted;
       }
     } else {
-      // Fallback to monolith
-      targetBaseUrl = this.targetBaseUrl;
-      forwardedPath = rawUrl.startsWith('/api/') ? rawUrl.slice('/api'.length) || '/' : rawUrl;
-      isExtractedServiceTarget = false;
+      // No matching route found
+      res.status(404).json({
+        statusCode: 404,
+        message: 'API Route Not Found',
+        path: rawUrl
+      });
+      return;
     }
 
     const target = new URL(forwardedPath, targetBaseUrl);

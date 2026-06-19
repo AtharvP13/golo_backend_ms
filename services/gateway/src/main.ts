@@ -1,3 +1,4 @@
+import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { otelSDK } from '@libs/common/tracing/tracing';
 otelSDK.start();
@@ -11,6 +12,14 @@ import * as https from 'node:https';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { bodyParser: false });
+
+  const config = new DocumentBuilder()
+    .setTitle('GATEWAY API')
+    .setVersion('1.0')
+    .build();
+  const document = SwaggerModule.createDocument(app, config);
+  SwaggerModule.setup('api/docs', app, document);
+
   app.useLogger(new Logger());
   const port = Number(process.env.PORT || 3000);
 
