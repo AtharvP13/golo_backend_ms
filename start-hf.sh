@@ -21,4 +21,5 @@ export MERCHANT_BFF_URL=http://localhost:3113
 
 # Start all 14 microservices and the gateway using PM2
 echo "Starting PM2 ecosystem..."
+export PM2_HOME=/app/.pm2
 pm2-runtime start ecosystem.config.js
