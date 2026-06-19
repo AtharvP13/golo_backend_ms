@@ -4,9 +4,8 @@ otelSDK.start();
 
 import { Logger as PinoLogger } from 'nestjs-pino';
 import { NestFactory } from '@nestjs/core';
+import { Logger } from '@nestjs/common';
 import { AppModule } from './app.module';
-import { Logger, ValidationPipe } from '@nestjs/common';
-import { urlencoded, json } from 'express';
 
 async function bootstrap() {
   const logger = new Logger('CommunicationsService');
@@ -14,24 +13,14 @@ async function bootstrap() {
   app.useLogger(app.get(PinoLogger));
 
   app.setGlobalPrefix('api');
+
+  const port = Number(process.env.PORT || 3000);
+
   app.enableCors({
-    origin: '*',
+    origin: true,
     credentials: true,
   });
 
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: false,
-      transform: true,
-    }),
-  );
-
-  app.use(json({ limit: '50mb' }));
-  app.use(urlencoded({ extended: true, limit: '50mb' }));
-
-  const port = Number(process.env.PORT || 3000);
-  
   const kafkaEnabled = process.env.ENABLE_KAFKA === 'true';
   if (kafkaEnabled) {
     const groupId = (process.env.SERVICE_NAME || 'default') + '-' + (process.env.KAFKA_GROUP_ID || 'consumer-group');
@@ -50,12 +39,8 @@ async function bootstrap() {
     console.log(`Kafka microservice connected with groupId: ${groupId}`);
   }
 
-  await app.listen(port);
-  
-  logger.log(`Communications Service is running on: http://localhost:${port}`);
+  await app.listen(port, '0.0.0.0');
+  logger.log(`Communications service is running on port ${port}`);
 }
 
-bootstrap().catch(err => {
-  console.error('Failed to start Communications Service:', err);
-  process.exit(1);
-});
+bootstrap();

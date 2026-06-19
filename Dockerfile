@@ -14,7 +14,7 @@ ENV npm_config_python=/usr/bin/python3
 
 # Install dependencies (including dev) and build
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --legacy-peer-deps
 COPY . .
 RUN npm run build
 
@@ -33,7 +33,7 @@ RUN apt-get update \
 
 # Install production dependencies only
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev && npm cache clean --force
+RUN npm ci --omit=dev --legacy-peer-deps && npm cache clean --force
 
 # Copy built output and scripts from builder
 COPY --from=builder /app/dist ./dist

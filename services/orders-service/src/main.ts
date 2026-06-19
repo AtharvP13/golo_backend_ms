@@ -12,6 +12,8 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   app.useLogger(app.get(PinoLogger));
 
+  app.setGlobalPrefix('api');
+
   const port = Number(process.env.PORT || 3000);
 
   app.enableCors({
@@ -19,7 +21,6 @@ async function bootstrap() {
     credentials: true,
   });
 
-  
   const kafkaEnabled = process.env.ENABLE_KAFKA === 'true';
   if (kafkaEnabled) {
     const groupId = (process.env.SERVICE_NAME || 'default') + '-' + (process.env.KAFKA_GROUP_ID || 'consumer-group');

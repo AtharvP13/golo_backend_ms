@@ -1,0 +1,187 @@
+version: '3.8'
+
+services:
+  gateway:
+    build: .
+    image: golo-gateway:latest
+    env_file: .env
+    environment:
+      - PORT=7860
+      - SERVICE_NAME=gateway
+      - AUTH_SERVICE_URL=http://auth-service:3101
+      - AUTH_SOURCE=service
+      - USER_SERVICE_URL=http://users-service:3103
+      - ORDERS_SERVICE_URL=http://orders-service:3104
+      - PAYMENTS_SERVICE_URL=http://payments-service:3105
+      - COMMUNICATIONS_SERVICE_URL=http://communications-service:3106
+      - AUDIT_SERVICE_URL=http://audit-logs-service:3108
+      - ENABLE_KAFKA=false
+      # - REDIS_HOST=redis
+      # - REDIS_URL=redis://redis:6379
+      # - KAFKA_BROKERS=kafka:9092
+    command: ["node", "dist/services/gateway/src/main.js"]
+    ports:
+      - "7860:7860"
+    restart: unless-stopped
+    depends_on:
+      - mongodb
+      # - redis
+      # - kafka
+
+  auth-service:
+    build: .
+    image: golo-auth-service:latest
+    env_file: .env
+    environment:
+      - PORT=3101
+      - SERVICE_NAME=auth-service
+      - MONGODB_URI=mongodb://admin:nexaprime123@mongodb:27017/nexa_db?authSource=admin
+      - ENABLE_KAFKA=false
+      # - REDIS_HOST=redis
+      # - REDIS_URL=redis://redis:6379
+      # - KAFKA_BROKERS=kafka:9092
+    command: ["node", "dist/services/auth-service/src/main.js"]
+    restart: unless-stopped
+    depends_on:
+      - mongodb
+      # - redis
+      # - kafka
+
+  users-service:
+    build: .
+    image: golo-users-service:latest
+    env_file: .env
+    environment:
+      - PORT=3103
+      - SERVICE_NAME=users-service
+      - MONGODB_URI=mongodb://admin:nexaprime123@mongodb:27017/nexa_db?authSource=admin
+      - ENABLE_KAFKA=false
+      # - REDIS_HOST=redis
+      # - REDIS_URL=redis://redis:6379
+      # - KAFKA_BROKERS=kafka:9092
+    command: ["node", "dist/services/users-service/src/main.js"]
+    restart: unless-stopped
+    depends_on:
+      - mongodb
+      # - redis
+      # - kafka
+
+  orders-service:
+    build: .
+    image: golo-orders-service:latest
+    env_file: .env
+    environment:
+      - PORT=3104
+      - SERVICE_NAME=orders-service
+      - MONGODB_URI=mongodb://admin:nexaprime123@mongodb:27017/nexa_db?authSource=admin
+      - ENABLE_KAFKA=false
+      # - REDIS_HOST=redis
+      # - REDIS_URL=redis://redis:6379
+      # - KAFKA_BROKERS=kafka:9092
+    command: ["node", "dist/services/orders-service/src/main.js"]
+    restart: unless-stopped
+    depends_on:
+      - mongodb
+      # - redis
+      # - kafka
+
+  payments-service:
+    build: .
+    image: golo-payments-service:latest
+    env_file: .env
+    environment:
+      - PORT=3105
+      - SERVICE_NAME=payments-service
+      - MONGODB_URI=mongodb://admin:nexaprime123@mongodb:27017/nexa_db?authSource=admin
+      - ENABLE_KAFKA=false
+      # - REDIS_HOST=redis
+      # - REDIS_URL=redis://redis:6379
+      # - KAFKA_BROKERS=kafka:9092
+    command: ["node", "dist/services/payments-service/src/main.js"]
+    restart: unless-stopped
+    depends_on:
+      - mongodb
+      # - redis
+      # - kafka
+
+  communications-service:
+    build: .
+    image: golo-communications-service:latest
+    env_file: .env
+    environment:
+      - PORT=3106
+      - SERVICE_NAME=communications-service
+      - MONGODB_URI=mongodb://admin:nexaprime123@mongodb:27017/nexa_db?authSource=admin
+      - ENABLE_KAFKA=false
+      # - REDIS_HOST=redis
+      # - REDIS_URL=redis://redis:6379
+      # - KAFKA_BROKERS=kafka:9092
+    command: ["node", "dist/services/communications-service/src/main.js"]
+    restart: unless-stopped
+    depends_on:
+      - mongodb
+      # - redis
+      # - kafka
+
+  audit-logs-service:
+    build: .
+    image: golo-audit-logs-service:latest
+    env_file: .env
+    environment:
+      - PORT=3108
+      - SERVICE_NAME=audit-logs-service
+      - MONGODB_URI=mongodb://admin:nexaprime123@mongodb:27017/nexa_db?authSource=admin
+      - ENABLE_KAFKA=false
+      # - REDIS_HOST=redis
+      # - REDIS_URL=redis://redis:6379
+      # - KAFKA_BROKERS=kafka:9092
+    command: ["node", "dist/services/audit-logs-service/src/main.js"]
+    restart: unless-stopped
+    depends_on:
+      - mongodb
+      # - redis
+      # - kafka
+
+  mongodb:
+    image: mongo:6.0
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: admin
+      MONGO_INITDB_ROOT_PASSWORD: nexaprime123
+      MONGO_INITDB_DATABASE: nexa_db
+    restart: unless-stopped
+    volumes:
+      - mongodb_data:/data/db
+
+  # ---------------------------------------------------------
+  # Optional Infrastructure (Uncomment to enable in future)
+  # ---------------------------------------------------------
+  
+  # redis:
+  #   image: redis:7.4-alpine
+  #   command: ["redis-server", "--appendonly", "yes"]
+  #   restart: unless-stopped
+
+  # zookeeper:
+  #   image: confluentinc/cp-zookeeper:7.6.1
+  #   environment:
+  #     ZOOKEEPER_CLIENT_PORT: 2181
+  #     ZOOKEEPER_TICK_TIME: 2000
+  #   restart: unless-stopped
+
+  # kafka:
+  #   image: confluentinc/cp-kafka:7.6.1
+  #   depends_on:
+  #     - zookeeper
+  #   environment:
+  #     KAFKA_BROKER_ID: 1
+  #     KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+  #     KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092
+  #     KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+  #     KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT
+  #     KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+  #     KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+  #     KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+  #   restart: unless-stopped
+
+volumes:
+  mongodb_data:
