@@ -2,14 +2,14 @@ import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { otelSDK } from '@libs/common/tracing/tracing';
 otelSDK.start();
 
-import { Logger as PinoLogger } from 'nestjs-pino';
+import { Logger } from '@nestjs/common';
 import 'dotenv/config';
 import { NestFactory } from '@nestjs/core';
 import { ReviewsModule } from './reviews.module';
 
 async function bootstrap() {
   const app = await NestFactory.create(ReviewsModule);
-  app.useLogger(app.get(PinoLogger));
+  app.useLogger(new Logger());
   const port = Number(process.env.PORT || 3000);
 
   app.setGlobalPrefix('api');

@@ -12,24 +12,30 @@ async function bootstrap() {
   app.useLogger(app.get(PinoLogger));
 
   // Configure Kafka Microservice (for AD_REPORT_SUBMITTED and REPORTS_STATUS)
-  app.connectMicroservice<MicroserviceOptions>({
-    transport: Transport.KAFKA,
-    options: {
-      client: {
-        brokers: (process.env.KAFKA_BROKERS || 'localhost:9092').split(','),
+  const kafkaEnabled = process.env.ENABLE_KAFKA === 'true';
+  if (kafkaEnabled) {
+    app.connectMicroservice<MicroserviceOptions>({
+      transport: Transport.KAFKA,
+      options: {
+        client: {
+          brokers: (process.env.KAFKA_BROKERS || 'localhost:9092').split(','),
+        },
+        consumer: {
+          groupId: 'reports-consumer',
+        },
       },
-      consumer: {
-        groupId: 'reports-consumer',
-      },
-    },
-  });
+    });
+  }
 
   app.enableCors({
     origin: true,
     credentials: true,
   });
 
-  await app.startAllMicroservices();
+  if (kafkaEnabled) {
+    await app.startAllMicroservices();
+    console.log('Kafka microservice connected with groupId: reports-consumer');
+  }
 
   const port = Number(process.env.PORT || 3000);
   await app.listen(port);
