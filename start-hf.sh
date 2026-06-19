@@ -19,25 +19,6 @@ export REPORTS_SERVICE_URL=http://localhost:3111
 export ADS_SERVICE_URL=http://localhost:3112
 export MERCHANT_BFF_URL=http://localhost:3113
 
-# Start services in the background
-SERVICE_NAME=auth-service PORT=3101 node dist/services/auth-service/src/main.js &
-SERVICE_NAME=merchant-service PORT=3102 node dist/services/merchant-service/src/main.js &
-SERVICE_NAME=users-service PORT=3103 node dist/services/users-service/src/main.js &
-SERVICE_NAME=catalog-service PORT=3104 node dist/services/catalog-service/src/main.js &
-SERVICE_NAME=payments-service PORT=3105 node dist/services/payments-service/src/main.js &
-SERVICE_NAME=orders-service PORT=3106 node dist/services/orders-service/src/main.js &
-SERVICE_NAME=reviews-service PORT=3107 node dist/services/reviews-service/src/main.js &
-SERVICE_NAME=promotions-service PORT=3108 node dist/services/promotions-service/src/main.js &
-SERVICE_NAME=communications-service PORT=3109 node dist/services/communications-service/src/main.js &
-SERVICE_NAME=audit-logs-service PORT=3110 node dist/services/audit-logs-service/src/main.js &
-SERVICE_NAME=reports-service PORT=3111 node dist/services/reports-service/src/main.js &
-SERVICE_NAME=ads-service PORT=3112 node dist/services/ads-service/src/main.js &
-SERVICE_NAME=merchant-dashboard-bff PORT=3113 node dist/services/merchant-dashboard-bff/src/main.js &
-
-# Give them a few seconds to start up
-sleep 3
-
-# Start the gateway in the foreground so the container stays alive
-export PORT=7860
-echo "Starting gateway on port 7860..."
-SERVICE_NAME=gateway node dist/services/gateway/src/main.js
+# Start all 14 microservices and the gateway using PM2
+echo "Starting PM2 ecosystem..."
+pm2-runtime start ecosystem.config.js

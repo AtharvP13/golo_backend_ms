@@ -31,9 +31,9 @@ RUN apt-get update \
 	&& apt-get install -y --no-install-recommends curl ca-certificates \
 	&& rm -rf /var/lib/apt/lists/*
 
-# Install production dependencies only
+# Install production dependencies only and PM2
 COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --legacy-peer-deps && npm cache clean --force
+RUN npm ci --omit=dev --legacy-peer-deps && npm install -g pm2 && npm cache clean --force
 
 # Copy built output and scripts from builder
 COPY --from=builder /app/dist ./dist
