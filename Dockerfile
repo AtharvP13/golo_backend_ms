@@ -39,8 +39,8 @@ RUN npm ci --omit=dev --legacy-peer-deps && npm install -g pm2 && npm cache clea
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/scripts ./scripts
 
-# Copy start script for Hugging Face
-COPY start-hf.sh ./start-hf.sh
+# Copy start script for Hugging Face and PM2 config
+COPY start-hf.sh ecosystem.config.js ./
 RUN chmod +x start-hf.sh
 
 # Adjust ownership and switch to unprivileged user
