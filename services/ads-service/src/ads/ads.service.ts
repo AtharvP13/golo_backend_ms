@@ -1009,7 +1009,7 @@ export class AdsService implements OnModuleInit, OnModuleDestroy {
       const dayKey = occurredAt.toISOString().slice(0, 10);
       const redisKey = `merchant:visits:daily:${merchantId}`;
 
-      await redisClient.hIncrBy(redisKey, dayKey, 1);
+      await redisClient.hincrby(redisKey, dayKey, 1);
       await redisClient.expire(redisKey, 60 * 60 * 24 * 60);
     } catch (error: any) {
       this.logger.error(`Failed to record merchant visit for ${merchantId}: ${error.message}`);

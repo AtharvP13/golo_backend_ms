@@ -1,71 +1,60 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createClient, RedisClientType } from 'redis';
+import { Redis } from '@upstash/redis';
 
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(RedisService.name);
-  private redisClient: RedisClientType | null = null;
+  private redisClient: Redis | null = null;
   private enabled: boolean = false;
 
   constructor(private configService: ConfigService) {}
 
   async onModuleInit() {
-    const redisConfig = this.configService.get<{
-      enabled?: boolean;
-      host?: string;
-      port?: number;
-      password?: string;
-      db?: number;
-      keyPrefix?: string;
-    }>('config.redis');
+    // Check if Upstash REST URL is provided
+    const url = process.env.UPSTASH_REDIS_REST_URL;
+    const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+    const isEnabled = process.env.REDIS_ENABLED === 'true';
 
-    if (!redisConfig?.enabled) {
+    if (!isEnabled) {
       this.logger.warn('Redis caching disabled by configuration');
       this.enabled = false;
       return;
     }
 
+    if (!url || !token) {
+      this.logger.error('❌ UPSTASH_REDIS_REST_URL or UPSTASH_REDIS_REST_TOKEN is missing');
+      this.enabled = false;
+      return;
+    }
+
     try {
-      const host = redisConfig.host || '127.0.0.1';
-      const port = redisConfig.port || 6379;
-      const password = redisConfig.password ? `:${encodeURIComponent(redisConfig.password)}@` : '';
-      const db = Number.isInteger(redisConfig.db) ? redisConfig.db : 0;
-      const url = `redis://${password}${host}:${port}/${db}`;
-
-      this.redisClient = createClient({
+      this.redisClient = new Redis({
         url,
+        token,
       });
 
-      this.redisClient.on('error', (error) => {
-        this.logger.error(`Redis client error: ${error.message}`);
-      });
-
-      await this.redisClient.connect();
+      // Upstash REST doesn't require explicit connect, but we can ping to verify
       await this.redisClient.ping();
       this.enabled = true;
-      this.logger.log(`✅ Redis connected and ready at ${host}:${port}`);
+      this.logger.log(`✅ Upstash Redis connected via REST API`);
     } catch (error: any) {
-      this.logger.error(`❌ Redis connection failed: ${error.message}`);
+      this.logger.error(`❌ Upstash Redis connection failed: ${error.message}`);
       this.enabled = false;
       this.redisClient = null;
     }
   }
 
   async onModuleDestroy() {
-    if (this.redisClient) {
-      try {
-        await this.redisClient.quit();
-      } catch (error: any) {
-        this.logger.error(`Redis disconnect failed: ${error.message}`);
-      }
-    }
+    // Upstash REST API is stateless, no explicit disconnect required
+    this.redisClient = null;
+    this.enabled = false;
   }
 
   /**
    * Get Redis client instance
    */
-  getClient(): RedisClientType | null {
+  getClient(): Redis | null {
     if (!this.enabled || !this.redisClient) {
       this.logger.warn('Redis not enabled, returning null');
       return null;
@@ -90,7 +79,8 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
     try {
       const ttl = ttlSeconds || Number(this.configService.get('REDIS_CACHE_TTL_DEFAULT')) || 300;
-      await this.redisClient.setEx(key, ttl, JSON.stringify(value));
+      // @upstash/redis handles JSON serialization automatically for objects
+      await this.redisClient.setex(key, ttl, value);
       this.logger.debug(`Cache SET: ${key} (TTL: ${ttl}s)`);
       return true;
     } catch (error: any) {
@@ -109,7 +99,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
 
     try {
-      const result = await this.redisClient.set(key, value, { NX: true, EX: ttlSeconds });
+      const result = await this.redisClient.set(key, value, { nx: true, ex: ttlSeconds });
       return result === 'OK';
     } catch (error: any) {
       this.logger.error(`Cache SETNX failed for ${key}: ${error.message}`);
@@ -126,20 +116,14 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
 
     try {
-      const data = await this.redisClient.get(key);
+      // @upstash/redis parses JSON automatically if it was stored as JSON
+      const data = await this.redisClient.get<T>(key);
       if (data === null) {
         this.logger.debug(`Cache MISS: ${key}`);
         return null;
       }
       this.logger.debug(`Cache HIT: ${key}`);
-      if (typeof data === 'string') {
-        try {
-          return JSON.parse(data) as T;
-        } catch {
-          return data as T;
-        }
-      }
-      return data as T;
+      return data;
     } catch (error: any) {
       this.logger.error(`Cache GET failed for ${key}: ${error.message}`);
       return null;
@@ -165,8 +149,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
-   * Delete multiple keys by pattern using SCAN (non-blocking, production-safe).
-   * NEVER use KEYS in production — it blocks Redis for the full scan duration.
+   * Delete multiple keys by pattern using SCAN
    */
   async deleteByPattern(pattern: string): Promise<number> {
     if (!this.enabled || !this.redisClient) {
@@ -175,22 +158,18 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
     try {
       let deletedCount = 0;
-      let cursor = '0';
+      let cursor = 0;
 
       do {
-        const reply = await this.redisClient.scan(cursor, {
-          MATCH: pattern,
-          COUNT: 100,
-        });
+        const result = await this.redisClient.scan(cursor, { match: pattern, count: 100 });
+        cursor = Number(result[0]);
+        const keys = result[1];
 
-        cursor = String(reply.cursor);
-        const keys = reply.keys;
-
-        if (keys.length > 0) {
-          await this.redisClient.del(keys);
+        if (keys && keys.length > 0) {
+          await this.redisClient.del(...keys);
           deletedCount += keys.length;
         }
-      } while (cursor !== '0');
+      } while (cursor !== 0);
 
       this.logger.debug(`Cache SCAN-DEL pattern "${pattern}": deleted ${deletedCount} keys`);
       return deletedCount;
@@ -262,8 +241,8 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
 
     try {
-      await this.redisClient.expire(key, seconds);
-      return true;
+      const result = await this.redisClient.expire(key, seconds);
+      return result === 1;
     } catch (error: any) {
       this.logger.error(`Cache EXPIRE failed for ${key}: ${error.message}`);
       return false;

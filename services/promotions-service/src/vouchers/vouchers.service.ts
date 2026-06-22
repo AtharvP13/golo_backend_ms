@@ -56,7 +56,7 @@ export class VouchersService implements OnModuleInit {
     try {
       const dayKey = occurredAt.toISOString().slice(0, 10);
       const redisKey = this.getRedemptionRedisKey(merchantId);
-      await redisClient.hIncrBy(redisKey, dayKey, 1);
+      await redisClient.hincrby(redisKey, dayKey, 1);
       await redisClient.expire(redisKey, 60 * 60 * 24 * 60);
     } catch (error: any) {
       this.logger.error(`Failed to record merchant redemption for ${merchantId}: ${error.message}`);

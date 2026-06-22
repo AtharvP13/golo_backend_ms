@@ -28,7 +28,7 @@ export class KafkaIdempotencyGuard implements CanActivate {
         const client = this.redisService.getClient();
         if (client) {
           // setnx returns 1 if key was set, 0 if it already existed
-          const result = await client.setNX(idempotencyKey, 'processing');
+          const result = await client.setnx(idempotencyKey, 'processing');
           
           if (result === 0) {
             this.logger.warn(`Idempotency hit! Skipping duplicate message for correlationId: ${correlationId}`);
